@@ -122,7 +122,10 @@
 // Der Teil nach "#" wird nie an den Server geschickt. Zusätzlich auf dem Gerät zwischengespeichert.
 const SPEICHER = "entschuldigung-daten";
 function datenLaden(){
-  const m = location.hash.match(/einrichten=([A-Za-z0-9_-]+)/);
+  // Code überall im Link suchen (auch wenn der Kurzbefehl "#" in "%23" umgewandelt hat)
+  let voll = location.href;
+  for (let i = 0; i < 3; i++) { try { voll = decodeURIComponent(voll); } catch (e) { break; } }
+  const m = voll.match(/einrichten=([A-Za-z0-9_-]{20,})/);
   if (m) {
     try {
       const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
