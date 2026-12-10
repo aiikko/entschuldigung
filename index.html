@@ -194,14 +194,19 @@ const lesen = (key, std) => { try { const v = JSON.parse(localStorage.getItem(ke
 const schreiben = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} };
 
 // ---------- Gespeicherter Zustand auf dem Gerät ----------
-const K_OFFEN = "entschuldigung-fehltage", K_LETZTE = "entschuldigung-letzte", K_EINST = "entschuldigung-einst";
+const K_OFFEN = "entschuldigung-fehltage", K_LETZTE = "entschuldigung-letzte", K_EINST = "entschuldigung-einst", K_ERLEDIGT = "entschuldigung-erledigt";
 const einst = Object.assign({grund: "Krankheit", attest: "nein"}, lesen(K_EINST, {}));
 const q = new URLSearchParams(location.search);
 const grenze = iso(new Date(Date.now() - 60 * 864e5));
 
-// Tage vom Kurzbefehl (?tage=...) übernehmen; Wochenenden, Ferien, Feiertage und Altes fallen weg
-let offen = [...new Set([...lesen(K_OFFEN, []), ...(q.get("tage") || "").split(/[,;\s]+/).filter(istIso)])]
+// Tage, die schon auf einem Zettel waren, kommen nie wieder automatisch dazu
+let erledigt = new Set(lesen(K_ERLEDIGT, []).filter(k => k >= grenze));
+function alsErledigt(tage){ tage.forEach(k => erledigt.add(k)); schreiben(K_ERLEDIGT, [...erledigt].sort()); }
+// Tage vom Kurzbefehl (?tage=...) übernehmen; Wochenenden, Ferien, Feiertage, Altes und Erledigtes fallen weg
+const neuVomLink = (q.get("tage") || "").split(/[,;\s]+/).filter(istIso).filter(k => !erledigt.has(k));
+let offen = [...new Set([...lesen(K_OFFEN, []), ...neuVomLink])]
   .filter(k => k >= grenze && istSchultag(k)).sort();
+schreiben(K_ERLEDIGT, [...erledigt].sort());
 if (q.has("heute")) {
   const hk = iso(new Date());
   $("box").hidden = false;
@@ -280,36 +285,51 @@ async function zeichnen(a){
   return c;
 }
 
-// Minimales PDF mit einer Seite, die das Bild (JPEG) füllt
-function pdfAusJpeg(jpeg, bw, bh){
+// Minimales PDF: jede Seite ist ein Bild (JPEG), das die Seite füllt
+function pdfAusJpegs(bilder){
   const enc = new TextEncoder(), teile = [], offs = [];
   let len = 0;
   const add = x => { const b = typeof x === "string" ? enc.encode(x) : x; teile.push(b); len += b.length; };
   const inhalt = `q ${SEITE.w} 0 0 ${SEITE.h} 0 0 cm /Im0 Do Q`;
+  const n = bilder.length, max = 2 + 3*n;
   add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-  const obj = (n, s) => { offs[n] = len; add(`${n} 0 obj\n${s}\nendobj\n`); };
+  const obj = (nr, s) => { offs[nr] = len; add(`${nr} 0 obj\n${s}\nendobj\n`); };
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
-  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SEITE.w} ${SEITE.h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-  offs[4] = len;
-  add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${bw} /Height ${bh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
-  add(jpeg); add("\nendstream\nendobj\n");
-  obj(5, `<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`);
+  const kids = bilder.map((_, i) => `${3+3*i} 0 R`).join(" ");
+  obj(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
+  bilder.forEach(({jpeg, bw, bh}, i) => {
+    const s = 3 + 3*i;
+    obj(s, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SEITE.w} ${SEITE.h}] /Resources << /XObject << /Im0 ${s+1} 0 R >> >> /Contents ${s+2} 0 R >>`);
+    offs[s+1] = len;
+    add(`${s+1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${bw} /Height ${bh} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+    add(jpeg); add("\nendstream\nendobj\n");
+    obj(s+2, `<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`);
+  });
   const xref = len;
-  let x = "xref\n0 6\n0000000000 65535 f \n";
-  for (let i = 1; i <= 5; i++) x += String(offs[i]).padStart(10, "0") + " 00000 n \n";
-  add(x + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  let x = `xref\n0 ${max+1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= max; i++) x += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+  add(x + `trailer\n<< /Size ${max+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(teile, {type: "application/pdf"});
 }
 
 let datei = null;
 async function erstellenUndZeigen(a, direkt){
   $("msg").textContent = "Wird erstellt …";
-  const c = await zeichnen(a);
-  const jpegUrl = c.toDataURL("image/jpeg", 0.88);
-  const bin = atob(jpegUrl.split(",")[1]), jpeg = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
-  const blob = pdfAusJpeg(jpeg, c.width, c.height);
+  // pro Kalenderwoche ein eigener Zettel (eine Seite)
+  const wochen = new Map();
+  [...a.tage].sort().forEach(k => {
+    const d = ausIso(k); d.setDate(d.getDate() - (d.getDay()+6)%7);
+    const w = iso(d); if (!wochen.has(w)) wochen.set(w, []); wochen.get(w).push(k);
+  });
+  const bilder = []; let jpegUrl = "";
+  for (const tageDerWoche of wochen.values()) {
+    const c = await zeichnen(Object.assign({}, a, {tage: tageDerWoche}));
+    const url = c.toDataURL("image/jpeg", 0.88); if (!jpegUrl) jpegUrl = url;
+    const bin = atob(url.split(",")[1]), jpeg = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+    bilder.push({jpeg, bw: c.width, bh: c.height});
+  }
+  const blob = pdfAusJpegs(bilder);
   const t = a.tage;
   const name = `${a.test ? "TEST " : ""}Entschuldigung ${t[0]}${t.length > 1 ? " bis " + t[t.length-1] : ""}.pdf`;
   datei = new File([blob], name, {type: "application/pdf"});
@@ -323,7 +343,7 @@ async function erstellenUndZeigen(a, direkt){
   $("erg").hidden = false;
   $("vorschau").src = jpegUrl;
   $("titel").textContent = a.test ? "Testlauf" : "Entschuldigung";
-  $("msg").textContent = "";
+  $("msg").textContent = bilder.length > 1 ? `${bilder.length} Zettel (eine Seite pro Woche) – Vorschau zeigt den ersten.` : "";
   window.scrollTo(0, 0);
 }
 
@@ -398,9 +418,11 @@ function einstellungenZeigen(){
       const k = iso(d);
       if (!istSchultag(k)) continue;
       const da = liste.find(f => f.k === k);
+      erledigt.delete(k);
       if (da) da.an = true; else { liste.push({k, an: true}); neu++; }
     }
     liste.sort((x, y) => x.k < y.k ? -1 : 1);
+    schreiben(K_ERLEDIGT, [...erledigt].sort());
     offenSpeichern();
     listeZeigen();
     $("msg").textContent = neu ? "" : "In dem Zeitraum gibt es keine weiteren Schultage.";
@@ -412,8 +434,9 @@ function einstellungenZeigen(){
     if (!tage.length) return;
     const a = Object.assign(angaben(false), {tage});
     // benutzte und abgewählte Tage sind erledigt
-    const erledigt = new Set(liste.map(f => f.k));
-    schreiben(K_OFFEN, lesen(K_OFFEN, []).filter(k => !erledigt.has(k)));
+    const weg = new Set(liste.map(f => f.k));
+    schreiben(K_OFFEN, lesen(K_OFFEN, []).filter(k => !weg.has(k)));
+    alsErledigt(tage);
     schreiben(K_LETZTE, {tage, grund: a.grund, attest: a.attest, art: a.art, stunden: a.stunden, kgk: a.kgk, klk: a.klk});
     await erstellenUndZeigen(a);
   };
@@ -431,17 +454,19 @@ async function automatik(){
   if (offen.length) {
     const a = {tage: offen, grund: einst.grund, attest: einst.attest, art: "e"};
     schreiben(K_LETZTE, a);
+    alsErledigt(offen);
     schreiben(K_OFFEN, []);
     await erstellenUndZeigen(a, true);
-  } else if (letzte && letzte.tage && letzte.tage.length) {
-    $("box").hidden = false;
-    $("box").innerHTML = "<b>Keine neuen Fehltage.</b><br>Hier ist deine letzte Entschuldigung.";
-    await erstellenUndZeigen(letzte, true);
-  } else {
-    $("box").hidden = false;
-    $("box").innerHTML = "<b>Keine Fehltage gespeichert 👍</b><br>Du warst an allen Schultagen da.";
-    $("erg").hidden = false; $("teilen").hidden = true; $("vorschau").hidden = true;
-    $("aendern").textContent = "Einstellungen öffnen";
+    return;
+  }
+  $("box").hidden = false;
+  $("box").innerHTML = "<b>Keine neuen Fehltage 👍</b><br>Alle Fehltage sind schon auf einem Zettel.";
+  $("erg").hidden = false; $("teilen").hidden = true; $("vorschau").hidden = true;
+  $("aendern").textContent = "Einstellungen öffnen";
+  if (letzte && letzte.tage && letzte.tage.length) {
+    $("teilen").hidden = false;
+    $("teilen").textContent = "Letzten Zettel nochmal öffnen";
+    $("teilen").onclick = () => erstellenUndZeigen(letzte, true);
   }
 }
 
