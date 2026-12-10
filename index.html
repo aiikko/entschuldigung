@@ -282,7 +282,7 @@ function pdfAusJpeg(jpeg, bw, bh){
 }
 
 let datei = null;
-async function erstellenUndZeigen(a){
+async function erstellenUndZeigen(a, direkt){
   $("msg").textContent = "Wird erstellt …";
   const c = await zeichnen(a);
   const jpegUrl = c.toDataURL("image/jpeg", 0.88);
@@ -292,6 +292,12 @@ async function erstellenUndZeigen(a){
   const t = a.tage;
   const name = `${a.test ? "TEST " : ""}Entschuldigung ${t[0]}${t.length > 1 ? " bis " + t[t.length-1] : ""}.pdf`;
   datei = new File([blob], name, {type: "application/pdf"});
+  if (direkt) {
+    // Automatik: sofort das PDF öffnen (ersetzt die Seite, damit "Zurück" nicht wieder hier landet)
+    $("msg").textContent = "PDF wird geöffnet …";
+    location.replace(URL.createObjectURL(datei));
+    return;
+  }
   $("einst").hidden = true;
   $("erg").hidden = false;
   $("vorschau").src = jpegUrl;
@@ -397,11 +403,11 @@ async function automatik(){
     const a = {tage: offen, grund: einst.grund, attest: einst.attest, art: "e"};
     schreiben(K_LETZTE, a);
     schreiben(K_OFFEN, []);
-    await erstellenUndZeigen(a);
+    await erstellenUndZeigen(a, true);
   } else if (letzte && letzte.tage && letzte.tage.length) {
     $("box").hidden = false;
     $("box").innerHTML = "<b>Keine neuen Fehltage.</b><br>Hier ist deine letzte Entschuldigung.";
-    await erstellenUndZeigen(letzte);
+    await erstellenUndZeigen(letzte, true);
   } else {
     $("box").hidden = false;
     $("box").innerHTML = "<b>Keine Fehltage gespeichert 👍</b><br>Du warst an allen Schultagen da.";
