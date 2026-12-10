@@ -122,6 +122,8 @@
 // Der Teil nach "#" wird nie an den Server geschickt. Zusätzlich auf dem Gerät zwischengespeichert.
 const SPEICHER = "entschuldigung-daten";
 let FEHLER = "";
+const ANKUNFT = (() => { const u = location.href; const s = location.search, ha = location.hash;
+  return `Angekommen: ${u.length} Zeichen · ?-Teil: ${s.length} · #-Teil: ${ha.length} · Ende: „…${u.slice(-12)}“`; })();
 function codeLesen(roh){
   // alles nach "einrichten=" nehmen, Leerzeichen/Zeilenumbrüche/unsichtbare Zeichen entfernen
   const code = roh.replace(/[^A-Za-z0-9_\-+\/]/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -437,7 +439,7 @@ async function automatik(){
 
 if (!DATEN) {
   $("box").hidden = false;
-  $("box").innerHTML = `<b>Noch nicht eingerichtet.</b><br><span class="warn">${FEHLER}</span>
+  $("box").innerHTML = `<b>Noch nicht eingerichtet.</b><br><span class="warn">${FEHLER}</span><br><span class="hint">${ANKUNFT}</span>
     <label class="t" for="codefeld">Code hier einfügen (alles nach „einrichten=“):</label>
     <input type="text" id="codefeld" autocomplete="off" autocapitalize="off" spellcheck="false">
     <button class="go" id="codeok" style="margin-top:10px">Einrichten</button>`;
