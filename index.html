@@ -184,7 +184,8 @@ let benutzt = new Set();
 (function ausLink(){
   const q = new URLSearchParams(location.search);
   const grenze = iso(new Date(Date.now() - 60 * 864e5));
-  let liste = gespeichert().filter(x => x >= grenze);
+  const ausUrl = (q.get("tage") || "").split(/[,;\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+  let liste = [...new Set([...gespeichert(), ...ausUrl])].filter(x => x >= grenze).sort();
   if (q.has("heute")) {
     const h = new Date(), hk = iso(h), box = $("gespeichert");
     box.hidden = false;
@@ -200,8 +201,8 @@ let benutzt = new Set();
     history.replaceState(null, "", location.pathname);
   }
   speichern(liste);
-  const ausUrl = (q.get("tage") || "").split(/[,;\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
-  const t = [...liste, ...ausUrl];
+  if (ausUrl.length) history.replaceState(null, "", location.pathname);
+  const t = liste;
   if (t.length) {
     const ds = [...new Set(t)].sort().map(ausIso).filter(d => d.getDay() >= 1 && d.getDay() <= 5);
     if (ds.length) {
