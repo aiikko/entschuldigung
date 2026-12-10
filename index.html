@@ -106,6 +106,7 @@
     <button class="go" id="go">PDF erstellen</button>
     <button class="sek" id="test">Testlauf (mit heutigem Datum, ändert nichts)</button>
     <p class="hint" style="text-align:center">Ferien und Feiertage in NRW werden automatisch weggelassen.</p>
+    <p style="text-align:center;margin:6px 0 0"><a class="klein" style="text-decoration:none" href="einrichten.html">Name oder Stundenplan ändern</a></p>
   </section>
 
   <!-- ===== Ergebnis ===== -->
@@ -475,7 +476,8 @@ if (!DATEN) {
   $("box").innerHTML = `<b>Noch nicht eingerichtet.</b><br><span class="warn">${FEHLER}</span><br><span class="hint">${ANKUNFT}</span>
     <label class="t" for="codefeld">Code hier einfügen (alles nach „einrichten=“):</label>
     <input type="text" id="codefeld" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <button class="go" id="codeok" style="margin-top:10px">Einrichten</button>`;
+    <button class="go" id="codeok" style="margin-top:10px">Einrichten</button>
+    <a class="sek" href="einrichten.html">Neu einrichten (Name &amp; Stundenplan eingeben)</a>`;
   $("codeok").onclick = () => {
     const v = $("codefeld").value, p = v.indexOf("einrichten=");
     if (codeLesen(p >= 0 ? v.slice(p + 11) : v)) location.href = location.pathname;
