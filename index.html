@@ -340,13 +340,20 @@ $("aendern").onclick = () => { location.href = location.pathname + "?bearbeiten"
 
 // ---------- Einstellungen ----------
 let liste = [];   // [{k: "yyyy-mm-dd", an: true}]
+// angehakte Tage sind die offenen Fehltage, die "Entschuldigung erstellen" benutzt
+function offenSpeichern(){
+  const s = new Set(lesen(K_OFFEN, []));
+  liste.forEach(f => f.an ? s.add(f.k) : s.delete(f.k));
+  offen = [...s].sort();
+  schreiben(K_OFFEN, offen);
+}
 function listeZeigen(){
   const el = $("liste");
   el.innerHTML = "";
   liste.forEach(f => {
     const b = document.createElement("button");
     b.type = "button"; b.setAttribute("aria-pressed", f.an); b.textContent = nenne(f.k);
-    b.onclick = () => { f.an = !f.an; listeZeigen(); };
+    b.onclick = () => { f.an = !f.an; offenSpeichern(); listeZeigen(); };
     el.appendChild(b);
   });
   const n = liste.filter(f => f.an).length;
@@ -394,6 +401,7 @@ function einstellungenZeigen(){
       if (da) da.an = true; else { liste.push({k, an: true}); neu++; }
     }
     liste.sort((x, y) => x.k < y.k ? -1 : 1);
+    offenSpeichern();
     listeZeigen();
     $("msg").textContent = neu ? "" : "In dem Zeitraum gibt es keine weiteren Schultage.";
   };
